@@ -1,0 +1,610 @@
+import pandas as pd
+
+# 파일 경로 설정
+file1 = '1. AirDeep/1. AirDeep_SCH_공학관_9209_학부연구실_IN.csv'
+file2 = '1. AirDeep/1. AirDeep_SCH_멀티미디어관_M507_소형강의실_IN.csv'
+
+# 데이터 읽기
+data1 = pd.read_csv(file1)
+data2 = pd.read_csv(file2)
+
+# 데이터 규모 확인
+print("File 1 Shape (rows, columns):", data1.shape)
+print("File 2 Shape (rows, columns):", data2.shape)
+
+
+file1 = '1. AirDeep/1. AirDeep_SCH_공학관_9209_학부연구실_IN.csv'
+file2 = '1. AirDeep/1. AirDeep_SCH_멀티미디어관_M507_소형강의실_IN.csv'
+
+
+def load_and_process_csv(file1, file2):
+    # 첫 번째 파일 읽기
+    df1 = pd.read_csv(file1)
+    
+    # 첫 번째 파일의 'checkDateTime' 열을 datetime 형식으로 변환
+    df1['checkDateTime'] = pd.to_datetime(df1['checkDateTime'], format='%Y.%m.%d %H:%M', errors='coerce')
+    
+    # 두 번째 파일 읽기
+    df2 = pd.read_csv(file2)
+    
+    # 두 번째 파일의 'checkDateTime' 열을 datetime 형식으로 변환 (자동 감지)
+    df2['checkDateTime'] = pd.to_datetime(df2['checkDateTime'], errors='coerce')
+    
+    
+    
+    # 두 DataFrame을 병합 (세로로 합침)
+    merged_df = pd.concat([df1, df2], ignore_index=True)
+    
+    # 'checkDateTime'을 인덱스로 설정
+    merged_df.set_index('checkDateTime', inplace=True)
+    
+    # 인덱스를 기준으로 오름차순 정렬
+    merged_df.sort_index(ascending=True, inplace=True)
+    
+    return merged_df
+
+# 함수 호출 및 결과 출력
+merged_df = load_and_process_csv(file1, file2)
+print(merged_df)
+import matplotlib.pyplot as plt
+
+    # 데이터를 resample하여 주 단위 평균 계산
+weekly_data = merged_df[['pm10', 'pm25', 'co2', 'tvoc', 'temperature', 'humidity']].resample('W').mean()
+
+    # 그래프 크기 설정
+fig, axes = plt.subplots(3, 2, figsize=(14, 12), sharex=True)  # 3x2 그리드로 서브플롯 생성
+
+    # 첫 번째 서브플롯: pm10
+axes[0, 0].bar(weekly_data.index, weekly_data['pm10'], width=5, color='blue')
+axes[0, 0].set_title('Weekly Average PM10')
+axes[0, 0].set_ylabel('PM10')
+
+    # 두 번째 서브플롯: pm25
+axes[0, 1].bar(weekly_data.index, weekly_data['pm25'], width=5, color='orange')
+axes[0, 1].set_title('Weekly Average PM2.5')
+axes[0, 1].set_ylabel('PM2.5')
+
+    # 세 번째 서브플롯: 이산화탄소 (CO2)
+axes[1, 0].bar(weekly_data.index, weekly_data['co2'], width=5, color='green')
+axes[1, 0].set_title('Weekly Average CO2')
+axes[1, 0].set_ylabel('CO2')
+
+    # 네 번째 서브플롯: 유기화합물 (TVOC)
+axes[1, 1].bar(weekly_data.index, weekly_data['tvoc'], width=5, color='red')
+axes[1, 1].set_title('Weekly Average TVOC')
+axes[1, 1].set_ylabel('TVOC')
+
+    # 다섯 번째 서브플롯: 온도 (Temperature)
+axes[2, 0].bar(weekly_data.index, weekly_data['temperature'], width=5, color='purple')
+axes[2, 0].set_title('Weekly Average Temperature')
+axes[2, 0].set_ylabel('Temperature (°C)')
+
+    # 여섯 번째 서브플롯: 습도 (Humidity)
+axes[2, 1].bar(weekly_data.index, weekly_data['humidity'], width=5, color='brown')
+axes[2, 1].set_title('Weekly Average Humidity')
+axes[2, 1].set_ylabel('Humidity (%)')
+
+    # x축 레이블 추가 및 레이아웃 조정
+for ax in axes.flat:
+    ax.set_xlabel('Week')
+    ax.tick_params(axis='x', rotation=45)
+
+    # 그래프 레이아웃을 자동으로 조정
+plt.tight_layout()
+
+    # 그래프 표시
+plt.show()
+
+# 특정 기간 및 값 조건에 따른 이상치 확인 함수
+def find_outliers_in_humidity(df, start_date, end_date, threshold):
+    # 특정 기간 데이터 필터링
+    filtered_df = df.loc[start_date:end_date]
+    
+    # 조건에 맞는 이상치 확인
+    outliers = filtered_df[filtered_df['humidity'] > threshold]
+    
+    return outliers
+
+# 사용 예: 2024-01부터 2024-03 사이의 Humidity에서 값이 1000을 초과하는 데이터
+start_date = '2024-01-01'
+end_date = '2024-03-31'
+threshold = 1000
+
+# 이상치 확인
+humidity_outliers = find_outliers_in_humidity(merged_df, start_date, end_date, threshold)
+print("Outliers in Humidity (2024-01 to 2024-03, > 1000):")
+print(humidity_outliers)
+
+# 이상치를 2월의 최빈값으로 대체하는 함수
+def replace_outliers_with_mode_february(df, column_name, outlier_range):
+    # 2월 데이터 필터링 (checkDateTime이 2월에 해당하는 행만 추출)
+    february_data = df[df.index.month == 2][column_name]
+    
+    # 2월 데이터 중에서 65535나 이상치 범위에 포함되지 않은 값들로 최빈값 계산
+    valid_values = february_data[(february_data != 65535) & ~february_data.between(outlier_range[0], outlier_range[1])]
+    mode_value = valid_values.mode()[0]
+    
+    # 이상치 조건에 맞는 값을 2월의 최빈값으로 대체
+    df[column_name] = df[column_name].where(~df[column_name].between(outlier_range[0], outlier_range[1]), mode_value)
+    
+    return df
+
+# temperature 이상치 처리
+temperature_outlier_range = (-216, -190)  # 이상치 범위
+merged_df = replace_outliers_with_mode_february(merged_df, 'temperature', temperature_outlier_range)
+
+# humidity 이상치 처리
+merged_df = replace_outliers_with_mode_february(merged_df, 'humidity', (65535, 65535))
+
+# 데이터를 resample하여 주 단위 평균 계산
+weekly_data = merged_df[['pm10', 'pm25', 'co2', 'tvoc', 'temperature', 'humidity']].resample('W').mean()
+
+# 그래프 크기 설정
+fig, axes = plt.subplots(3, 2, figsize=(14, 12), sharex=True)  # 3x2 그리드로 서브플롯 생성
+
+# 첫 번째 서브플롯: pm10
+axes[0, 0].bar(weekly_data.index, weekly_data['pm10'], width=5, color='blue')
+axes[0, 0].set_title('Weekly Average PM10')
+axes[0, 0].set_ylabel('PM10')
+
+# 두 번째 서브플롯: pm25
+axes[0, 1].bar(weekly_data.index, weekly_data['pm25'], width=5, color='orange')
+axes[0, 1].set_title('Weekly Average PM2.5')
+axes[0, 1].set_ylabel('PM2.5')
+
+# 세 번째 서브플롯: 이산화탄소 (CO2)
+axes[1, 0].bar(weekly_data.index, weekly_data['co2'], width=5, color='green')
+axes[1, 0].set_title('Weekly Average CO2')
+axes[1, 0].set_ylabel('CO2')
+
+# 네 번째 서브플롯: 유기화합물 (TVOC)
+axes[1, 1].bar(weekly_data.index, weekly_data['tvoc'], width=5, color='red')
+axes[1, 1].set_title('Weekly Average TVOC')
+axes[1, 1].set_ylabel('TVOC')
+
+# 다섯 번째 서브플롯: 온도 (Temperature)
+axes[2, 0].bar(weekly_data.index, weekly_data['temperature'], width=5, color='purple')
+axes[2, 0].set_title('Weekly Average Temperature')
+axes[2, 0].set_ylabel('Temperature (°C)')
+
+# 여섯 번째 서브플롯: 습도 (Humidity)
+axes[2, 1].bar(weekly_data.index, weekly_data['humidity'], width=5, color='brown')
+axes[2, 1].set_title('Weekly Average Humidity')
+axes[2, 1].set_ylabel('Humidity (%)')
+
+# x축 레이블 추가 및 레이아웃 조정
+for ax in axes.flat:
+    ax.set_xlabel('Week')
+    ax.tick_params(axis='x', rotation=45)
+
+# 그래프 레이아웃을 자동으로 조정
+plt.tight_layout()
+
+# 그래프 표시
+plt.show()
+import numpy as np
+# 'checkDateTime'을 기준으로 월 단위 평균을 계산
+monthly_data = merged_df[['pm10', 'pm25', 'co2', 'tvoc', 'temperature', 'humidity']].resample('M').mean()
+
+# 그래프 크기 설정
+fig, ax = plt.subplots(figsize=(10, 6))
+
+# x축 위치 설정 (각 월에 해당하는 인덱스 값)
+x = np.arange(len(monthly_data))
+
+# 막대그래프를 그리기 위한 너비 설정
+width = 0.15
+
+# 각 측정값에 대해 막대그래프 그리기
+ax.bar(x - 2*width, monthly_data['pm10'], width, label='PM10', color='blue')
+ax.bar(x - width, monthly_data['pm25'], width, label='PM2.5', color='orange')
+ax.bar(x, monthly_data['co2'], width, label='CO2', color='green')
+ax.bar(x + width, monthly_data['tvoc'], width, label='TVOC', color='red')
+ax.bar(x + 2*width, monthly_data['temperature'], width, label='Temperature', color='purple')
+ax.bar(x + 3*width, monthly_data['humidity'], width, label='Humidity', color='brown')
+
+# 그래프 제목과 레이블 추가
+ax.set_title('Monthly Averages of Air Quality and Environmental Factors', fontsize=16)
+ax.set_xlabel('Month', fontsize=12)
+ax.set_ylabel('Measurement', fontsize=12)
+
+# x축의 날짜 형식 조정
+ax.set_xticks(x)
+ax.set_xticklabels(monthly_data.index.strftime('%Y-%m'), rotation=45)
+
+# 범례 추가
+ax.legend()
+
+# 그래프 표시
+plt.tight_layout()  # 그래프 간격을 자동으로 조정
+plt.show()
+# 계절을 계산하는 함수 정의
+def get_season(month):
+    if month in [3, 4, 5]:
+        return 'Spring'  # 봄 (3, 4, 5월)
+    elif month in [6, 7, 8]:
+        return 'Summer'  # 여름 (6, 7, 8월)
+    elif month in [9, 10, 11]:
+        return 'Fall'    # 가을 (9, 10, 11월)
+    else:
+        return 'Winter'  # 겨울 (12, 1, 2월)
+
+# 'checkDateTime'에서 월을 추출하여 계절을 계산
+merged_df['season'] = merged_df.index.month.map(get_season)
+# 계절 순서 설정
+season_order = ['Spring', 'Summer', 'Fall', 'Winter']
+
+# 'season' 컬럼을 categorical 타입으로 설정하여 계절 순서를 지정
+merged_df['season'] = pd.Categorical(merged_df['season'], categories=season_order, ordered=True)
+
+# 계절별 평균 계산
+seasonal_data = merged_df.groupby('season')[['pm10', 'pm25', 'co2', 'tvoc', 'temperature', 'humidity']].mean()
+
+# 계절별 평균 출력
+print(seasonal_data)
+
+# 그래프 크기 설정
+fig, ax = plt.subplots(figsize=(12, 8))
+
+# 계절별로 여러 값들 비교
+x = np.arange(len(seasonal_data))  # 계절 수 (4개)
+width = 0.1  # 막대의 너비
+
+# 각 측정값에 대해 막대그래프 그리기
+ax.bar(x - 2*width, seasonal_data['pm10'], width, label='PM10', color='blue')
+ax.bar(x - width, seasonal_data['pm25'], width, label='PM2.5', color='orange')
+ax.bar(x, seasonal_data['co2'], width, label='CO2', color='green')
+ax.bar(x + width, seasonal_data['tvoc'], width, label='TVOC', color='red')
+ax.bar(x + 2*width, seasonal_data['temperature'], width, label='Temperature', color='purple')
+ax.bar(x + 3*width, seasonal_data['humidity'], width, label='Humidity', color='brown')
+
+# 그래프 제목과 레이블 추가
+ax.set_title('Seasonal Averages of Air Quality and Environmental Factors', fontsize=16)
+ax.set_xlabel('Season', fontsize=12)
+ax.set_ylabel('Measurement', fontsize=12)
+
+# x축 레이블 설정
+ax.set_xticks(x)
+ax.set_xticklabels(seasonal_data.index, rotation=45)
+
+# 범례 추가
+ax.legend()
+
+# 그래프 표시
+plt.tight_layout()  # 그래프 간격을 자동으로 조정
+plt.show() 
+def get_quarter(month):
+    if month in [1, 2, 3]:
+        return 'Q1'  # 1분기 (1, 2, 3월)
+    elif month in [4, 5, 6]:
+        return 'Q2'  # 2분기 (4, 5, 6월)
+    elif month in [7, 8, 9]:
+        return 'Q3'  # 3분기 (7, 8, 9월)
+    else:
+        return 'Q4'  # 4분기 (10, 11, 12월)
+# 'checkDateTime'에서 월을 추출하여 분기를 계산
+merged_df['quarter'] = merged_df.index.month.map(get_quarter)
+# 분기별 평균 계산
+quarterly_data = merged_df.groupby('quarter')[['pm10', 'pm25', 'co2', 'tvoc', 'temperature', 'humidity']].mean()
+# 분기별 평균 출력
+print(quarterly_data)
+
+fig, ax = plt.subplots(figsize=(12, 8))
+
+# 분기별로 여러 값들 비교
+x = np.arange(len(quarterly_data))  # 분기 수 (4개)
+width = 0.1  # 막대의 너비
+
+# 각 측정값에 대해 막대그래프 그리기
+ax.bar(x - 2*width, quarterly_data['pm10'], width, label='PM10', color='blue')
+ax.bar(x - width, quarterly_data['pm25'], width, label='PM2.5', color='orange')
+ax.bar(x, quarterly_data['co2'], width, label='CO2', color='green')
+ax.bar(x + width, quarterly_data['tvoc'], width, label='TVOC', color='red')
+ax.bar(x + 2*width, quarterly_data['temperature'], width, label='Temperature', color='purple')
+ax.bar(x + 3*width, quarterly_data['humidity'], width, label='Humidity', color='brown')
+
+# 그래프 제목과 레이블 추가
+ax.set_title('Quarterly Averages of Air Quality and Environmental Factors', fontsize=16)
+ax.set_xlabel('Quarter', fontsize=12)
+ax.set_ylabel('Measurement', fontsize=12)
+
+# x축 레이블 설정
+ax.set_xticks(x)
+ax.set_xticklabels(quarterly_data.index, rotation=45)
+
+# 범례 추가
+ax.legend()
+
+# 그래프 표시
+plt.tight_layout()  # 그래프 간격을 자동으로 조정
+plt.show()
+
+# 1. 파일 불러오기 (file1.csv로 가정)
+df = pd.read_csv('1. AirDeep/1. AirDeep_SCH_멀티미디어관_M507_소형강의실_IN.csv')
+
+# 2. checkDateTime을 datetime 형식으로 변환
+df['checkDateTime'] = pd.to_datetime(df['checkDateTime'])
+
+# 3. checkDateTime을 인덱스로 설정
+df.set_index('checkDateTime', inplace=True)
+
+# 4. 2월 데이터 필터링 (2024년 2월)
+february_data = df['2024-02-01':'2024-02-29']  # 2월 데이터를 필터링
+
+# 5. 이상치를 범위로 처리하고, 해당 범위에 포함되는 값들을 22로 대체하는 함수
+def replace_outliers_with_month_mode(df, column_name, outlier_min=None, outlier_max=None, outlier_value=None, new_value=None):
+    # 2월 달의 해당 컬럼에서 최빈값 계산
+    if outlier_value is not None:
+        # 특정 값이 이상치일 경우 (예: 65535)
+        df[column_name] = df[column_name].apply(lambda x: new_value if x == outlier_value else x)
+    else:
+        # 범위가 이상치일 경우 (예: -190 ~ -216)
+        df[column_name] = df[column_name].apply(lambda x: new_value if outlier_min <= x <= outlier_max else x)
+    
+    return df
+
+# 'humidity'의 이상치 65535 값을 2월달의 최빈값으로 대체
+df = replace_outliers_with_month_mode(df, 'humidity', outlier_value=65535, new_value=22)
+
+# 'temperature'의 이상치 -190 ~ -216 값을 2월달의 최빈값으로 대체 (22로 바꿈)
+df = replace_outliers_with_month_mode(df, 'temperature', outlier_min=-216, outlier_max=-190, new_value=16)
+
+# 6. 이상치 처리 후, 각 특성별 평균 계산 (월별 평균)
+monthly_data_1 = df[['pm10', 'pm25', 'co2', 'tvoc', 'temperature', 'humidity']].resample('ME').mean()
+
+# 7. 결과 출력 (월별 평균)
+print("월별 평균:")
+print(monthly_data_1)
+
+# 8. 2월 13일의 temperature 값 확인
+temperature_feb_13 = df.loc['2024-02-13', 'temperature']
+
+# 9. 출력
+print("\n2월 13일의 temperature 값 (이상치 처리 후):", temperature_feb_13)
+
+
+# 파일 불러오기
+df = pd.read_csv('1. AirDeep/1. AirDeep_SCH_공학관_9209_학부연구실_IN.csv')
+
+# checkDateTime을 datetime 형식으로 변환
+df['checkDateTime'] = pd.to_datetime(df['checkDateTime'])
+
+# checkDateTime을 인덱스로 설정
+df.set_index('checkDateTime', inplace=True)
+
+# co2에서 1500 이상인 값을 전체 중간값으로 대체하는 함수
+def replace_outliers_with_median(df, column_name, threshold):
+    # 전체 데이터에서 중간값 계산
+    median_value = df[column_name].median()
+    # 이상치 값을 중간값으로 대체
+    df[column_name] = df[column_name].apply(lambda x: median_value if x >= threshold else x)
+    return df
+
+# 'co2'에서 1500 이상인 값을 중간값으로 대체
+df = replace_outliers_with_median(df, 'co2', threshold=1500)
+
+# 월별 평균 계산
+monthly_data_2 = df[['pm10', 'pm25', 'co2', 'tvoc', 'temperature', 'humidity']].resample('M').mean()
+
+# 결과 출력
+print("이상치 처리 후 월별 평균:")
+print(monthly_data_2)
+
+
+# 그래프 설정
+plt.figure(figsize=(14, 8))
+
+# 각 특성별로 그래프 그리기
+for feature in ['pm10', 'pm25', 'co2', 'tvoc', 'temperature', 'humidity']:
+    plt.subplot(2, 3, ['pm10', 'pm25', 'co2', 'tvoc', 'temperature', 'humidity'].index(feature) + 1)
+    
+    # 첫 번째 파일(공학관)과 두 번째 파일(멀티미디어관)의 월별 평균 데이터를 비교
+    plt.plot(monthly_data_1.index, monthly_data_1[feature], label=f'Multimedia Building {feature}', color='blue', linestyle='-')
+    plt.plot(monthly_data_2.index, monthly_data_2[feature], label=f'Engineering Building {feature}', color='orange', linestyle='--')
+    
+    # 제목, 축 레이블 설정 (글씨 크기 축소)
+    plt.title(f'{feature} :  Engineering Building vs Multimedia Building', fontsize=10)  # 제목 글씨 크기
+    plt.xlabel('Month', fontsize=8)  # x축 레이블 글씨 크기
+    plt.ylabel(f'{feature} Value', fontsize=8)  # y축 레이블 글씨 크기
+    plt.legend(fontsize=8)  # 범례 글씨 크기
+
+# 레이아웃 최적화
+plt.tight_layout()
+
+# 그래프 출력
+plt.show()
+import pandas as pd
+import os
+
+class AirQualityAnalyzer:
+    def __init__(self, file_paths):
+        self.data = {}
+        
+        # 각 파일을 읽어 들여서 데이터프레임을 저장
+        for file_path in file_paths:
+            absolute_path = os.path.join(os.getcwd(), file_path)  # 상대경로를 절대경로로 변환
+            
+            try:
+                # CSV 파일을 읽어서 데이터프레임으로 저장
+                df = pd.read_csv(absolute_path)
+                # 파일 이름을 키로 해서 데이터를 저장 (파일명만 사용, 경로는 제외)
+                file_name = os.path.basename(file_path)
+                self.data[file_name] = df
+            except FileNotFoundError:
+                print(f"파일을 찾을 수 없습니다: {absolute_path}")
+            except pd.errors.EmptyDataError:
+                print(f"파일이 비어 있습니다: {absolute_path}")
+            except Exception as e:
+                print(f"파일 로드 중 오류가 발생했습니다: {e}")
+                
+    def get_data(self, file_name):
+        """특정 파일의 데이터를 반환하는 메서드"""
+        return self.data.get(file_name, None)
+
+    def show_data(self, file_name):
+        """특정 파일의 데이터를 출력하는 메서드"""
+        df = self.get_data(file_name)
+        if df is not None:
+            print(df.head())  
+        else:
+            print(f"{file_name} 데이터가 없습니다.")
+
+            
+
+
+# 클래스 객체 생성
+analyzer = AirQualityAnalyzer(file_paths)
+# 특정 파일 데이터 출력
+analyzer.show_data('1. AirDeep_SCH_공학관_9209_학부연구실_IN.csv')
+analyzer.show_data('1. AirDeep_SCH_멀티미디어관_M507_소형강의실_IN.csv')
+
+       
+    def get_data(self, file_name):
+        """특정 파일의 데이터를 반환하는 메서드"""
+        return self.data.get(file_name, None)
+
+    def analyze_air_quality(self, file_name, timestamp):
+        """특정 시점에 대한 공기질 개선을 위한 조치 제안"""
+        df = self.get_data(file_name)
+        if df is None:
+            print(f"{file_name} 데이터가 없습니다.")
+            return
+        
+        try:
+            # timestamp를 기준으로 데이터 추출
+            row = df[df['checkDateTime'] == timestamp]
+            if row.empty:
+                print(f"{timestamp} 시점의 데이터가 없습니다.")
+                return
+
+            # 데이터 추출
+            co2 = row['co2'].values[0]
+            tvoc = row['tvoc'].values[0]
+            pm10 = row['pm10'].values[0]
+            pm25 = row['pm25'].values[0]
+            temperature = row['temperature'].values[0]
+            humidity = row['humidity'].values[0]
+
+            # 공기질 개선을 위한 조치 제안
+            if co2 > 430:
+                print(f"CO2 농도가 {co2}ppm으로 높습니다. 환기를 권장합니다.")
+            else:
+                print(f"CO2 농도가 정상 범위입니다. ({co2}ppm)")
+
+            if tvoc > 150:
+                print(f"TVOC 농도가 {tvoc}ppb으로 높습니다. 공기 정화를 제안합니다.")
+            else:
+                print(f"TVOC 농도가 정상 범위입니다. ({tvoc}ppb)")
+
+            if pm10 > 30:
+                print(f"PM10 농도가 {pm10}ug/m³으로 높습니다. 미세먼지 차단을 위한 조치를 권장합니다.")
+            else:
+                print(f"PM10 농도가 정상 범위입니다. ({pm10}ug/m³)")
+
+            if pm25 > 9:
+                print(f"PM25 농도가 {pm25}ug/m³으로 높습니다. 공기청정기 사용을 권장합니다.")
+            else:
+                print(f"PM25 농도가 정상 범위입니다. ({pm25}ug/m³)")
+
+            if temperature > 25:
+                print(f"온도가 {temperature}°C로 높습니다. 냉방이 필요할 수 있습니다.")
+            elif temperature < 18:
+                print(f"온도가 {temperature}°C로 낮습니다. 난방이 필요할 수 있습니다.")
+            else:
+                print(f"온도가 정상 범위입니다. ({temperature}°C)")
+
+            if humidity > 60:
+                print(f"습도가 {humidity}%로 높습니다. 습도 조절이 필요할 수 있습니다.")
+            elif humidity < 30:
+                print(f"습도가 {humidity}%로 낮습니다. 가습이 필요할 수 있습니다.")
+            else:
+                print(f"습도가 정상 범위입니다. ({humidity}%)")
+        
+        except KeyError:
+            print(f"{file_name} 파일에 'co2', 'tvoc', 'pm10', 'pm25', 'temperature', 'humidity' 컬럼이 없습니다.")
+        except Exception as e:
+            print(f"공기질 분석 중 오류가 발생했습니다: {e}")
+    
+    def plot_data(self, file_name, start_time, end_time):
+        """특정 시간 구간의 데이터를 이상적인 환경 조건과 비교하여 시각화"""
+        df = self.get_data(file_name)
+        if df is None:
+            print(f"{file_name} 데이터가 없습니다.")
+            return
+
+        try:
+            # 시간 조건에 맞는 데이터 필터링
+            df['checkDateTime'] = pd.to_datetime(df['checkDateTime'], errors='coerce')
+            df_filtered = df[(df['checkDateTime'] >= start_time) & (df['checkDateTime'] <= end_time)]
+
+            if df_filtered.empty:
+                print(f"{start_time}와 {end_time} 사이의 데이터가 없습니다.")
+                return
+
+            # 이상적인 범위 설정
+            ideal_values = {
+                'pm10': 30,  # 이상적인 PM10 값 (예: 50ug/m³ 이하)
+                'pm25': 9,  # 이상적인 PM2.5 값 (예: 10ug/m³ 이하)
+                'co2': 430,  # 이상적인 CO2 값 (예: 400ppm 이하)
+                'temperature': 22,  # 이상적인 온도 (예: 22도)
+                'humidity': 43,  # 이상적인 습도 (예: 50%)
+                'tvoc': 150  # 이상적인 TVOC 값 (예: 200ppb 이하)
+            }
+    
+            # 시각화 (각 변수별 비교)
+            fig, ax = plt.subplots(3, 2, figsize=(12, 10))
+
+            ax[0, 0].plot(df_filtered['checkDateTime'], df_filtered['pm10'], label='PM10')
+            ax[0, 0].axhline(y=ideal_values['pm10'], color='r', linestyle='--', label='Ideal PM10')
+            ax[0, 0].set_title('PM10')
+            ax[0, 0].legend()
+
+            ax[0, 1].plot(df_filtered['checkDateTime'], df_filtered['pm25'], label='PM25')
+            ax[0, 1].axhline(y=ideal_values['pm25'], color='r', linestyle='--', label='Ideal PM25')
+            ax[0, 1].set_title('PM2.5')
+            ax[0, 1].legend()
+
+            ax[1, 0].plot(df_filtered['checkDateTime'], df_filtered['co2'], label='CO2')
+            ax[1, 0].axhline(y=ideal_values['co2'], color='r', linestyle='--', label='Ideal CO2')
+            ax[1, 0].set_title('CO2')
+            ax[1, 0].legend()
+
+            ax[1, 1].plot(df_filtered['checkDateTime'], df_filtered['temperature'], label='Temperature')
+            ax[1, 1].axhline(y=ideal_values['temperature'], color='r', linestyle='--', label='Ideal Temperature')
+            ax[1, 1].set_title('Temperature')
+            ax[1, 1].legend()
+
+            ax[2, 0].plot(df_filtered['checkDateTime'], df_filtered['humidity'], label='Humidity')
+            ax[2, 0].axhline(y=ideal_values['humidity'], color='r', linestyle='--', label='Ideal Humidity')
+            ax[2, 0].set_title('Humidity')
+            ax[2, 0].legend()
+
+            ax[2, 1].plot(df_filtered['checkDateTime'], df_filtered['tvoc'], label='TVOC')
+            ax[2, 1].axhline(y=ideal_values['tvoc'], color='r', linestyle='--', label='Ideal TVOC')
+            ax[2, 1].set_title('TVOC')
+            ax[2, 1].legend()
+
+            # 레이아웃 조정
+            plt.tight_layout()
+            plt.show()
+
+        except KeyError as e:
+            print(f"{file_name} 파일에 '{e.args[0]}' 컬럼이 없습니다.")
+        except Exception as e:
+            print(f"데이터 시각화 중 오류가 발생했습니다: {e}")
+# 파일 경로 리스트
+file_paths = [
+    '1. AirDeep/1. AirDeep_SCH_공학관_9209_학부연구실_IN.csv',
+    '1. AirDeep/1. AirDeep_SCH_멀티미디어관_M507_소형강의실_IN.csv'
+]
+
+# 클래스 객체 생성
+analyzer = AirQualityAnalyzer(file_paths)
+
+# 특정 시점에 대한 분석
+analyzer.analyze_air_quality('1. AirDeep_SCH_공학관_9209_학부연구실_IN.csv', '2023.11.14 0:00')
+
+# 특정 시간 구간에 대한 데이터 시각화
+start_time = '2023-11-14 00:00:00'
+end_time = '2023-11-14 03:00:00'
+analyzer.plot_data('1. AirDeep_SCH_공학관_9209_학부연구실_IN.csv', start_time, end_time)
